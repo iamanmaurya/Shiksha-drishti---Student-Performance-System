@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Marks Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    body { box-sizing: border-box; }
+    @view-transition { navigation: auto; }
+    .dynamic-row { animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="w-full h-full overflow-auto"></div>
+  <script>
+    const config = {
+      background_color: "#0f172a",
+      surface_color: "#1e293b",
+      text_color: "#f1f5f9",
+      primary_action_color: "#3b82f6",
+      secondary_action_color: "#8b5cf6",
+      font_family: "Inter",
+      font_size: 16,
+      app_title: "Student Marks Management System",
+      welcome_subtitle: "Academic Performance Tracking Portal",
+      admin_button_text: "Admin Login",
+      student_button_text: "Student Login"
+    };
+
+    let currentRecords = [];
+    let currentView = 'welcome'; 
+    let currentUser = null;
+    const ADMIN_PASSWORD = "admin123";
+
+    async function fetchStudents() {
+        try {
+            const response = await fetch('/api/students');
+            currentRecords = await response.json();
+            if (currentView === 'admin-dashboard') renderAdminDashboard();
+            else if (currentView === 'student-dashboard' && currentUser) renderStudentDashboard();
+        } catch (error) { console.error(error); showToast("Error connecting to backend"); }
+    }
+
+    async function initializeApp() {
+        await fetchStudents();
+        renderCurrentView();
+    }
+
+    function renderCurrentView() {
+      switch(currentView) {
+        case 'welcome': renderWelcomePage(); break;
+        case 'admin-login': renderAdminLogin(); break;
+        case 'admin-dashboard': renderAdminDashboard(); break;
+        case 'student-login': renderStudentLogin(); break;
+        case 'student-dashboard': renderStudentDashboard(); break;
+      }
+    }
+
+    // --- WELCOME & LOGIN ---
+    function renderWelcomePage() {
+      const baseSize = config.font_size;
+      const app = document.getElementById('app');
+      app.style.backgroundColor = config.background_color;
+      app.style.fontFamily = `${config.font_family}, sans-serif`;
+      app.innerHTML = `
+        <div class="w-full h-full" style="display: flex; align-items: center; justify-content: center; background: ${config.background_color};">
+          <div style="max-width: 600px; width: 100%; padding: ${baseSize * 2}px;">
+            <div style="text-align: center; margin-bottom: ${baseSize * 3}px;">
+              <div style="font-size: ${baseSize * 4}px; margin-bottom: ${baseSize}px;">🎓</div>
+              <h1 style="font-size: ${baseSize * 2.5}px; font-weight: 700; color: ${config.text_color}; margin-bottom: ${baseSize * 0.75}px;">${config.app_title}</h1>
+              <p style="font-size: ${baseSize * 1.125}px; color: ${config.text_color}; opacity: 0.7;">${config.welcome_subtitle}</p>
+            </div>
+            <div style="background: ${config.surface_color}; padding: ${baseSize * 2.5}px; border-radius: ${baseSize}px; box-shadow: 0 10px 40px rgba(0,0,0,0.3);">
+              <h2 style="font-size: ${baseSize * 1.5}px; font-weight: 600; color: ${config.text_color}; margin-bottom: ${baseSize * 1.5}px; text-align: center;">Select Login Type</h2>
+              <button onclick="currentView='admin-login'; renderCurrentView()" style="width: 100%; background: ${config.primary_action_color}; color: white; padding: ${baseSize * 1.25}px; border: none; border-radius: ${baseSize * 0.5}px; font-size: ${baseSize * 1.125}px; font-weight: 600; cursor: pointer; margin-bottom: ${baseSize * 1.25}px;">👨‍💼 ${config.admin_button_text}</button>
+              <button onclick="currentView='student-login'; renderCurrentView()" style="width: 100%; background: ${config.secondary_action_color}; color: white; padding: ${baseSize * 1.25}px; border: none; border-radius: ${baseSize * 0.5}px; font-size: ${baseSize * 1.125}px; font-weight: 600; cursor: pointer;">👨‍🎓 ${config.student_button_text}</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderAdminLogin() {
+      const baseSize = config.font_size;
+      const app = document.getElementById('app');
+      app.innerHTML = `
+        <div class="w-full h-full" style="display: flex; align-items: center; justify-content: center; background: ${config.background_color};">
+          <div style="max-width: 450px; width: 100%; padding: ${baseSize * 2}px;">
+            <div style="background: ${config.surface_color}; padding: ${baseSize * 2.5}px; border-radius: ${baseSize}px; box-shadow: 0 10px 40px rgba(0,0,0,0.3);">
+              <h2 style="font-size: ${baseSize * 2}px; font-weight: 700; color: ${config.text_color}; margin-bottom: ${baseSize * 0.5}px; text-align: center;">👨‍💼 Admin Login</h2>
+              <form id="admin-login-form">
+                <input type="password" id="admin-password" placeholder="Password (admin123)" required style="width: 100%; padding: ${baseSize * 0.875}px; margin-bottom: 20px; background: ${config.background_color}; border: 2px solid rgba(255,255,255,0.1); border-radius: ${baseSize * 0.5}px; color: ${config.text_color}; font-size: ${baseSize}px;">
+                <button type="submit" style="width: 100%; background: ${config.primary_action_color}; color: white; padding: ${baseSize * 1}px; border: none; border-radius: ${baseSize * 0.5}px; font-size: ${baseSize * 1.125}px; font-weight: 600; cursor: pointer; margin-bottom: ${baseSize}px;">Login</button>
+                <button type="button" onclick="currentView='welcome'; renderCurrentView()" style="width: 100%; background: transparent; color: ${config.text_color}; padding: ${baseSize * 0.75}px; border: 2px solid rgba(255,255,255,0.2); border-radius: ${baseSize * 0.5}px; font-size: ${baseSize}px; cursor: pointer;">← Back</button>
+              </form>
+            </div>
+          </div>
+        </div>`;
+      document.getElementById('admin-login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (document.getElementById('admin-password').value === ADMIN_PASSWORD) { currentView = 'admin-dashboard'; renderCurrentView(); } 
+        else alert('Incorrect password');
+      });
+    }
+
+    // --- ADMIN DASHBOARD ---
+    function renderAdminDashboard() {
+      const baseSize = config.font_size;
+      const app = document.getElementById('app');
+      app.innerHTML = `
+        <div class="w-full" style="background: ${config.background_color}; min-height: 100%; padding: ${baseSize * 2}px;">
+          <div style="max-width: 1400px; margin: 0 auto;">
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: ${baseSize * 2}px;">
+              <h1 style="font-size: ${baseSize * 2}px; font-weight: 700; color: ${config.text_color};">👨‍💼 Admin Dashboard</h1>
+              <div style="display:flex; gap:10px;">
+                <button onclick="openExcelSheet()" style="background: #10b981; color: white; padding: ${baseSize * 0.75}px ${baseSize * 1.5}px; border: none; border-radius: ${baseSize * 0.375}px; font-size: ${baseSize * 0.875}px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">📊 Open Excel Data</button>
+                <button onclick="currentView='welcome'; renderCurrentView()" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: ${baseSize * 0.75}px ${baseSize * 1.5}px; border: none; border-radius: ${baseSize * 0.375}px; font-size: ${baseSize * 0.875}px; font-weight: 600; cursor: pointer;">Logout</button>
+              </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: ${baseSize * 1.5}px;">
+              <div style="background: ${config.surface_color}; padding: ${baseSize * 1.5}px; border-radius: ${baseSize * 0.75}px; height: fit-content;">
+                <h2 style="font-size: ${baseSize * 1.25}px; font-weight: 600; color: ${config.text_color}; margin-bottom: ${baseSize * 1.5}px;">Add New Student</h2>
+                <form id="add-student-form">
+                   ${generateInputFields(baseSize)}
+                   <button type="submit" id="submit-btn" style="width: 100%; background: ${config.primary_action_color}; color: white; padding: ${baseSize}px; border: none; border-radius: ${baseSize * 0.5}px; font-size: ${baseSize}px; font-weight: 600; cursor: pointer;">Add Student Record</button>
+                </form>
+              </div>
+              <div style="background: ${config.surface_color}; padding: ${baseSize * 1.5}px; border-radius: ${baseSize * 0.75}px;">
+                <h2 style="font-size: ${baseSize * 1.25}px; font-weight: 600; color: ${config.text_color}; margin-bottom: ${baseSize * 1.5}px;">Student Records (${currentRecords.length})</h2>
+                <div id="students-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      
+      const container = document.getElementById('subjects-container');
+      if(container && !container.hasChildNodes()) addSubjectField(baseSize);
+
+      renderStudentsList(baseSize);
+
+      document.getElementById('add-student-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const subjects = [];
+        document.querySelectorAll('.subject-row').forEach(row => {
+            const name = row.querySelector('.sub-name').value;
+            const exam = parseFloat(row.querySelector('.sub-exam').value) || 0;
+            const int = parseFloat(row.querySelector('.sub-int').value) || 0;
+            if(name) subjects.push({ name, exam, internal: int });
+        });
+        if(subjects.length === 0) return alert("Please add at least one subject");
+
+        const studentData = {
+          id: Date.now().toString(),
+          student_name: document.getElementById('student-name').value,
+          enrollment_number: document.getElementById('enrollment').value,
+          password: document.getElementById('password').value,
+          course: document.getElementById('course').value,
+          semester: document.getElementById('semester').value,
+          attendance_marks: parseFloat(document.getElementById('attendance').value) || 0,
+          internship_marks: parseFloat(document.getElementById('internship').value) || 0,
+          project_marks: parseFloat(document.getElementById('project').value) || 0,
+          timestamp: new Date().toISOString(),
+          subjects: subjects
+        };
+
+        const btn = document.getElementById('submit-btn');
+        btn.textContent = "Saving...";
+        try {
+            const response = await fetch('/api/students', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(studentData)
+            });
+            if (response.ok) {
+                showToast('Student added successfully!');
+                document.getElementById('add-student-form').reset();
+                document.getElementById('subjects-container').innerHTML = '';
+                addSubjectField(baseSize);
+                fetchStudents();
+            } else { alert('Failed. Enrollment may duplicate.'); }
+        } catch (err) { console.error(err); }
+        btn.textContent = "Add Student Record";
+      });
+    }
+
+    // --- NEW FUNCTION: OPEN EXCEL ---
+    async function openExcelSheet() {
+        try {
+            const res = await fetch('/api/open-excel');
+            if(res.ok) showToast("Opening Excel Sheet...");
+            else {
+                const err = await res.json();
+                alert(err.error || "Could not open file.");
+            }
+        } catch(e) { console.error(e); alert("Failed to connect to backend."); }
+    }
+
+    // --- HELPERS ---
+    function generateInputFields(baseSize) {
+       const style = `width: 100%; padding: ${baseSize * 0.625}px; background: ${config.background_color}; border: 1px solid rgba(255,255,255,0.1); border-radius: ${baseSize * 0.375}px; color: ${config.text_color}; font-size: ${baseSize * 0.875}px; margin-bottom: ${baseSize}px;`;
+       return `
+          <input type="text" id="student-name" placeholder="Student Name" required style="${style}">
+          <input type="text" id="enrollment" placeholder="Enrollment" required style="${style}">
+          <input type="text" id="password" placeholder="Password" required style="${style}">
+          <div style="display:flex; gap:10px">
+              <input type="text" id="course" placeholder="Course" required style="${style}">
+              <input type="text" id="semester" placeholder="Sem" required style="${style}">
+          </div>
+          <div style="margin: 10px 0;">
+             <div style="display:flex; justify-content:space-between; color:${config.text_color}; margin-bottom:5px;">
+                <span>Subjects</span>
+                <button type="button" onclick="addSubjectField(${baseSize})" style="background:#10b981; color:white; border:none; padding:2px 8px; border-radius:4px; cursor:pointer;">+ Add</button>
+             </div>
+             <div id="subjects-container"></div>
+          </div>
+          <h3 style="color:${config.text_color}; margin: 10px 0;">Extras</h3>
+          <div style="display:flex; gap:5px;">
+             <input type="number" id="attendance" placeholder="Att (10)" max="10" style="${style}">
+             <input type="number" id="internship" placeholder="Intern (50)" max="50" style="${style}">
+             <input type="number" id="project" placeholder="Proj (50)" max="50" style="${style}">
+          </div>`;
+    }
+
+    window.addSubjectField = function(baseSize) {
+        const container = document.getElementById('subjects-container');
+        const div = document.createElement('div');
+        div.className = "subject-row dynamic-row";
+        div.style.cssText = `background:${config.background_color}; padding:8px; border-radius:5px; margin-bottom:8px; display:flex; gap:5px; align-items:center;`;
+        const inputStyle = `padding:6px; background:${config.surface_color}; border:1px solid #444; color:white; border-radius:4px; font-size:14px;`;
+        div.innerHTML = `
+           <input class="sub-name" placeholder="Subject" style="${inputStyle} width:40%;">
+           <input type="number" class="sub-exam" placeholder="Exam" style="${inputStyle} width:25%;">
+           <input type="number" class="sub-int" placeholder="Int" style="${inputStyle} width:25%;">
+           <button type="button" onclick="this.parentElement.remove()" style="color:#ef4444; background:none; border:none; font-weight:bold; cursor:pointer;">✕</button>
+        `;
+        container.appendChild(div);
+    };
+
+    function renderStudentsList(baseSize) {
+      const listContainer = document.getElementById('students-list');
+      if (!listContainer) return;
+      if (currentRecords.length === 0) { listContainer.innerHTML = `<p style="text-align: center; color: ${config.text_color}; opacity: 0.6;">No records yet.</p>`; return; }
+      
+      listContainer.innerHTML = currentRecords.map(student => {
+        const result = calculateResult(student);
+        return `
+          <div style="background: ${config.background_color}; padding: 15px; margin-bottom: 15px; border-radius: 8px; border-left: 4px solid ${result.isPassed ? '#10b981' : '#ef4444'};">
+            <div style="display: flex; justify-content: space-between;">
+              <div>
+                <h3 style="font-weight: 600; color: ${config.text_color};">${student.student_name}</h3>
+                <p style="font-size: 0.9em; color: ${config.text_color}; opacity: 0.7;">${student.enrollment_number}</p>
+              </div>
+              <div style="text-align: right;">
+                 <div style="font-weight: 700; color: ${result.isPassed ? '#10b981' : '#ef4444'};">${result.percentage}%</div>
+                 <div style="font-size: 0.8em; color: ${config.text_color}; opacity: 0.7;">${result.isPassed ? 'PASS' : 'FAIL'}</div>
+              </div>
+            </div>
+            <div style="margin-top: 10px; display: flex; gap: 10px;">
+                <button onclick="downloadMarksheet('${student.id}')" style="flex:1; background: ${config.primary_action_color}; color: white; padding: 5px; border-radius: 4px;">Download</button>
+                <button onclick="deleteStudent('${student.id}')" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 5px 10px; border-radius: 4px;">Delete</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // --- STUDENT VIEW ---
+    function renderStudentLogin() {
+        document.getElementById('app').innerHTML = `
+        <div class="w-full h-full" style="display: flex; align-items: center; justify-content: center; background: ${config.background_color};">
+            <div style="background: ${config.surface_color}; padding: 30px; border-radius: 10px; width: 400px;">
+                <h2 style="color: ${config.text_color}; text-align: center; margin-bottom: 20px;">Student Login</h2>
+                <input id="s-enroll" placeholder="Enrollment" style="width:100%; padding:10px; margin-bottom:10px; background:${config.background_color}; border:1px solid #444; color:white; border-radius:5px;">
+                <input type="password" id="s-pass" placeholder="Password" style="width:100%; padding:10px; margin-bottom:10px; background:${config.background_color}; border:1px solid #444; color:white; border-radius:5px;">
+                <button onclick="doStudentLogin()" style="width:100%; padding:10px; background:${config.primary_action_color}; color:white; border:none; border-radius:5px; cursor:pointer;">Login</button>
+                <button onclick="currentView='welcome'; renderCurrentView()" style="width:100%; margin-top:10px; background:none; color:#aaa; border:none; cursor:pointer;">Back</button>
+            </div>
+        </div>`;
+    }
+
+    function doStudentLogin() {
+        const e = document.getElementById('s-enroll').value;
+        const p = document.getElementById('s-pass').value;
+        const s = currentRecords.find(r => r.enrollment_number === e && r.password === p);
+        if(s) { currentUser = s; currentView = 'student-dashboard'; renderCurrentView(); }
+        else alert("Invalid Credentials");
+    }
+
+    function renderStudentDashboard() {
+        if(!currentUser) return;
+        const res = calculateResult(currentUser);
+        let subHtml = currentUser.subjects.map(sub => `
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #333; padding:5px 0; font-size:14px; color:${config.text_color};">
+                <span>${sub.name}</span>
+                <span style="opacity:0.8">Ex: ${sub.exam} | Int: ${sub.internal} | <b>Tot: ${sub.exam+sub.internal}</b></span>
+            </div>`).join('');
+        document.getElementById('app').innerHTML = `
+        <div class="w-full" style="background: ${config.background_color}; min-height: 100%; padding: 20px;">
+            <div style="max-width: 800px; margin: 0 auto; background: ${config.surface_color}; padding: 30px; border-radius: 10px;">
+                <div style="display:flex; justify-content:space-between;">
+                    <h2 style="color:${config.text_color};">Welcome, ${currentUser.student_name}</h2>
+                    <button onclick="currentUser=null; currentView='welcome'; renderCurrentView()" style="color:#ef4444; background:none; border:none; cursor:pointer;">Logout</button>
+                </div>
+                <p style="color:#aaa; margin-bottom:20px;">${currentUser.enrollment_number} | ${currentUser.course} (Sem ${currentUser.semester})</p>
+                <h3 style="color:${config.primary_action_color}; margin-bottom:10px;">Subject Marks</h3>
+                <div style="background:${config.background_color}; padding:10px; border-radius:5px; margin-bottom:20px;">${subHtml}</div>
+                <div style="display:flex; justify-content:space-between; color:${config.text_color}; margin-bottom:20px;">
+                    <div>Att: ${currentUser.attendance_marks} | Int: ${currentUser.internship_marks} | Proj: ${currentUser.project_marks}</div>
+                    <div style="font-weight:bold; color:${res.isPassed ? '#10b981':'#ef4444'}">${res.isPassed?'PASS':'FAIL'} (${res.percentage}%)</div>
+                </div>
+                <button onclick="downloadMarksheet('${currentUser.id}')" style="width:100%; padding:10px; background:${config.primary_action_color}; color:white; border:none; border-radius:5px; cursor:pointer;">Download PDF</button>
+            </div>
+        </div>`;
+    }
+
+    function calculateResult(s) {
+        let theory = 0, theoryMax = 0;
+        s.subjects.forEach(sub => { theory += (sub.exam + sub.internal); theoryMax += 100; });
+        const total = theory + s.attendance_marks + s.internship_marks + s.project_marks;
+        const max = theoryMax + 110; 
+        const perc = (total/max)*100;
+        return { percentage: perc.toFixed(2), isPassed: perc >= 40 };
+    }
+
+    function downloadMarksheet(id) {
+        const s = currentRecords.find(r => r.id === id);
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.setFontSize(22); doc.text("OFFICIAL MARKSHEET", 105, 20, { align: 'center' });
+        doc.setFontSize(12); doc.text(`Name: ${s.student_name} | Enroll: ${s.enrollment_number}`, 20, 40);
+        let y = 60;
+        s.subjects.forEach(sub => { doc.text(`${sub.name}: ${sub.exam + sub.internal} / 100`, 20, y); y += 10; });
+        y+=10; doc.text(`Attendance: ${s.attendance_marks}`, 20, y); y+=7; doc.text(`Internship: ${s.internship_marks}`, 20, y); y+=7; doc.text(`Project: ${s.project_marks}`, 20, y); y+=15;
+        const res = calculateResult(s);
+        doc.setFontSize(16); doc.text(`RESULT: ${res.isPassed?'PASS':'FAIL'} (${res.percentage}%)`, 20, y);
+        doc.save(`${s.student_name}_Marksheet.pdf`);
+    }
+
+    async function deleteStudent(id) {
+        if(confirm("Delete this student?")) { await fetch(`/api/students/${id}`, {method: 'DELETE'}); fetchStudents(); }
+    }
+    
+    function showToast(msg) {
+        const div = document.createElement('div');
+        div.textContent = msg;
+        div.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#333; color:white; padding:10px 20px; border-radius:5px; z-index:999;";
+        document.body.appendChild(div);
+        setTimeout(() => div.remove(), 3000);
+    }
+    initializeApp();
+  </script>
+ </body>
+</html>
